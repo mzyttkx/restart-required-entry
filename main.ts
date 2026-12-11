@@ -1,36 +1,44 @@
-// Restart Required to Update: The Honest One-Line Popup — make.fun entry.
-// Produces exactly one line (at most 199 characters): the brutally honest
-// "Restart Required to Install Updates" popup that lands mid-work.
-// Node 22, standard library only. Writes the line to /output/entry.txt and stdout.
+// Entry for make.fun's "Restart Required to Update: The Honest One-Line Popup".
+// Emits a single popup line (199 characters at most) to /output/entry.txt.
+// Runs on Node 22 using only the standard library.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-const line =
-  'Restart required to install updates — this patch fixes nothing you\'ll notice, but it will take your 40 unsaved tabs, your half-written email, and your first real focus of the day. [Restart now]';
+// The popup text, assembled from its beats: the demand, the honest admission
+// that the patch changes nothing visible, and the bill it presents instead.
+const beats = [
+  'Restart required to install updates — ',
+  "this patch fixes nothing you'll notice, but it will take your 40 unsaved tabs, ",
+  'your half-written email, and your first real focus of the day. [Restart now]',
+];
+const popup = beats.join('');
 
-// The gate counts characters, so measure code points (not UTF-16 units):
-// the em dash in the line must not skew the count.
-const charCount = [...line].length;
-if (charCount < 1 || charCount > 199) {
-  console.error(`line out of gate range: ${charCount} chars`);
+function problemsWith(text: string): string[] {
+  const problems: string[] = [];
+  const width = [...text].length; // code points, so the em dash counts once
+  if (width === 0) problems.push('the popup is empty');
+  if (width > 199) problems.push(`the popup runs ${width} characters, past the 199 gate`);
+  if (text !== text.trim()) problems.push('the popup carries padding at an edge');
+  if (text.includes('\n') || text.includes('\r')) problems.push('the popup spans more than one line');
+  const endings = text.match(/[.!?]+(?=\s|$)/g) ?? [];
+  if (endings.length !== 1) problems.push(`the popup ends ${endings.length} sentences, not one`);
+  // The brief is a restart demand, so the line must actually make one and
+  // close with the button the victim is expected to press.
+  if (!/^restart required/i.test(text)) problems.push('the popup never demands the restart');
+  if (!text.endsWith('[Restart now]')) problems.push('the popup lost its [Restart now] button');
+  if (/ {2,}/.test(text)) problems.push('the popup has a double space where the beats join');
+  return problems;
+}
+
+const faults = problemsWith(popup);
+if (faults.length > 0) {
+  for (const fault of faults) console.error(`entry rejected: ${fault}`);
   process.exit(1);
 }
 
-// The brief asks for exactly one line: guard against stray newlines, padding,
-// or a second sentence sneaking in if the line is ever edited.
-if (/[\r\n]/.test(line) || line.trim() !== line) {
-  console.error('line must be a single trimmed line');
-  process.exit(1);
-}
-const sentenceEnds = line.match(/[.!?]+(?=\s|$)/g) ?? [];
-if (sentenceEnds.length !== 1) {
-  console.error(`expected exactly one sentence, found ${sentenceEnds.length}`);
-  process.exit(1);
-}
-
-mkdirSync(OUTPUT_DIR, { recursive: true });
-writeFileSync(join(OUTPUT_DIR, 'entry.txt'), line, 'utf8');
-console.log(line);
+mkdirSync(outDir, { recursive: true });
+writeFileSync(join(outDir, 'entry.txt'), popup, { encoding: 'utf8' });
+process.stdout.write(`${popup}\n`);
